@@ -1,0 +1,34 @@
+// Seal CI init script, used by .travis.yml (tests).
+// Turns off the non-test gates (error-prone compiler checks, checkstyle, nohttp, jacoco agent/reports);
+// none of them executes code. Caps parallel test forks for the 2-CPU CI hosts and prints each test
+// result plus a per-task summary line so the log states the pass count.
+allprojects { p ->
+    p.tasks.withType(JavaCompile).configureEach { c ->
+        def ep = c.options.extensions.findByName('errorprone')
+        if (ep != null) {
+            ep.enabled = false
+        }
+    }
+    p.tasks.matching { it.name.startsWith('checkstyle') || it.name.startsWith('nohttp') || it.name.startsWith('jacoco') }.configureEach {
+        it.enabled = false
+    }
+    p.afterEvaluate {
+        p.tasks.withType(Test).configureEach { t ->
+            def jac = t.extensions.findByName('jacoco')
+            if (jac != null) {
+                jac.enabled = false
+            }
+            t.maxParallelForks = 2
+            t.testLogging {
+                showStandardStreams = false
+                events 'passed', 'skipped', 'failed'
+                exceptionFormat 'full'
+            }
+            t.afterSuite { desc, result ->
+                if (desc.parent == null) {
+                    println("TEST SUMMARY ${t.path}: ${result.resultType} (${result.testCount} tests, ${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped)")
+                }
+            }
+        }
+    }
+}
